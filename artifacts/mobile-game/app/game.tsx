@@ -28,7 +28,7 @@ import {
   LevelObject,
   WORLD_WIDTH,
 } from "@/constants/levels";
-import { themes } from "@/themes";
+import { APP_THEME } from "@/themes";
 
 const { width: SW, height: SH } = Dimensions.get("window");
 
@@ -99,7 +99,7 @@ export default function GameScreen() {
 
   const levelIndex = (parseInt(levelId ?? "1") - 1);
   const level = LEVELS[levelIndex] ?? LEVELS[0];
-  const theme = themes[level.themeId];
+  const theme = APP_THEME;
 
   const gameRef = useRef<GameState>(buildInitialState(level));
   const [frame, setFrame] = useState(0);

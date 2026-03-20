@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useGame } from "@/context/GameContext";
 import { LEVELS } from "@/constants/levels";
-import { themes } from "@/themes";
+import { APP_THEME } from "@/themes";
 
 const { width: SW } = Dimensions.get("window");
 
@@ -50,7 +50,7 @@ function LevelCard({
   stars: number;
   onPress: () => void;
 }) {
-  const theme = themes[level.themeId];
+  const theme = APP_THEME;
   const scale = useRef(new Animated.Value(1)).current;
   const opacity = useRef(new Animated.Value(0)).current;
 

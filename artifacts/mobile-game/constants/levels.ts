@@ -26,7 +26,6 @@ export interface LevelObject {
 export interface LevelConfig {
   id: number;
   name: string;
-  themeId: string;
   gravity: number;
   maxVX: number;
   maxVY: number;
@@ -55,7 +54,6 @@ export const LEVELS: LevelConfig[] = [
   {
     id: 1,
     name: "Liftoff",
-    themeId: "space",
     gravity: 720,
     maxVX: 550,
     maxVY: 820,
@@ -77,7 +75,6 @@ export const LEVELS: LevelConfig[] = [
   {
     id: 2,
     name: "Sundown Run",
-    themeId: "savanna",
     gravity: 680,
     maxVX: 600,
     maxVY: 880,
@@ -99,7 +96,6 @@ export const LEVELS: LevelConfig[] = [
   {
     id: 3,
     name: "Blizzard Rush",
-    themeId: "arctic",
     gravity: 800,
     maxVX: 650,
     maxVY: 950,

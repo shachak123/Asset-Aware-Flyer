@@ -79,3 +79,10 @@ export const themes: Record<string, GameTheme> = {
 };
 
 export const themeList = Object.values(themes);
+
+/**
+ * APP_THEME is the single visual identity for this app.
+ * To create a different-looking version of the game, create a new app
+ * and change this one line to point to a different theme (or a new one).
+ */
+export const APP_THEME = themes.space;
