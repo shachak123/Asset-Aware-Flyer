@@ -8,6 +8,7 @@ import {
   Dimensions,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -15,12 +16,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useGame } from "@/context/GameContext";
-import { LEVELS } from "@/constants/levels";
+import { INFINITE_LEVEL_CONFIG, INFINITE_LEVEL_ID, LEVELS } from "@/constants/levels";
 import { APP_THEME } from "@/themes";
 
 const { width: SW } = Dimensions.get("window");
-
-const LOCK_COST = 150;
+const CARD_SIZE = (SW - 48) / 3;
 
 function StarRow({ count }: { count: number }) {
   return (
@@ -58,7 +58,7 @@ function LevelCard({
     Animated.timing(opacity, {
       toValue: 1,
       duration: 400,
-      delay: index * 100,
+      delay: index * 60,
       useNativeDriver: true,
     }).start();
   }, []);
@@ -125,6 +125,65 @@ function LevelCard({
   );
 }
 
+function InfiniteCard({ index }: { index: number }) {
+  const theme = APP_THEME;
+  const scale = useRef(new Animated.Value(1)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    Animated.timing(opacity, {
+      toValue: 1,
+      duration: 500,
+      delay: index * 60,
+      useNativeDriver: true,
+    }).start();
+
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1.06, duration: 1200, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 1200, useNativeDriver: true }),
+      ])
+    ).start();
+  }, []);
+
+  const handlePress = () => {
+    Animated.sequence([
+      Animated.timing(scale, { toValue: 0.95, duration: 80, useNativeDriver: true }),
+      Animated.timing(scale, { toValue: 1, duration: 80, useNativeDriver: true }),
+    ]).start(() =>
+      router.push({ pathname: "/game", params: { levelId: String(INFINITE_LEVEL_ID) } })
+    );
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+  };
+
+  return (
+    <Animated.View style={[styles.infiniteWrapper, { opacity, transform: [{ scale }] }]}>
+      <Pressable onPress={handlePress} style={styles.infiniteCard}>
+        <LinearGradient
+          colors={["#0A0530", "#1A0A50", "#0D0235"]}
+          style={styles.infiniteGradient}
+        >
+          {/* Animated glow ring */}
+          <Animated.View
+            style={[
+              styles.infiniteGlow,
+              { borderColor: theme.characterColor, transform: [{ scale: pulse }] },
+            ]}
+          />
+
+          <View style={styles.infiniteIconRow}>
+            <Ionicons name="infinite" size={32} color={theme.characterColor} />
+          </View>
+
+          <Text style={styles.infiniteTitle}>{INFINITE_LEVEL_CONFIG.name}</Text>
+          <Text style={styles.infiniteSub}>Endless · Random every run</Text>
+        </LinearGradient>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
   const { progress, isLevelUnlocked } = useGame();
@@ -142,8 +201,6 @@ export default function HomeScreen() {
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
 
-  const totalCurrency = progress.currency;
-
   return (
     <LinearGradient colors={["#020218", "#0D0D35", "#0A0A1A"]} style={styles.container}>
       {/* Stars background decoration */}
@@ -152,20 +209,20 @@ export default function HomeScreen() {
           <View
             key={i}
             style={[
-              styles.star,
+              styles.bgStar,
               {
-                top: `${Math.random() * 60}%`,
-                left: `${Math.random() * 100}%`,
-                opacity: Math.random() * 0.6 + 0.2,
-                width: Math.random() * 2 + 1,
-                height: Math.random() * 2 + 1,
+                top: `${(i * 37) % 90}%`,
+                left: `${(i * 67) % 100}%`,
+                opacity: (i % 5) * 0.12 + 0.15,
+                width: (i % 3) + 1,
+                height: (i % 3) + 1,
               },
             ]}
           />
         ))}
       </View>
 
-      {/* Header */}
+      {/* Fixed header */}
       <Animated.View
         style={[
           styles.header,
@@ -182,39 +239,56 @@ export default function HomeScreen() {
         </View>
         <View style={styles.currencyBadge}>
           <Ionicons name="star" size={16} color="#FFD700" />
-          <Text style={styles.currencyText}>{totalCurrency}</Text>
+          <Text style={styles.currencyText}>{progress.currency}</Text>
         </View>
       </Animated.View>
 
-      {/* Level grid */}
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>LEVELS</Text>
-        <Text style={styles.sectionSub}>{Object.keys(progress.levelsCompleted).length}/{LEVELS.length} complete</Text>
-      </View>
+      {/* Scrollable content */}
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: botPad + 32 }}
+      >
+        {/* Section header */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>LEVELS</Text>
+          <Text style={styles.sectionSub}>
+            {Object.keys(progress.levelsCompleted).length}/{LEVELS.length} complete
+          </Text>
+        </View>
 
-      <View style={[styles.levelGrid, { paddingBottom: botPad + 24 }]}>
-        {LEVELS.map((level, index) => (
-          <LevelCard
-            key={level.id}
-            level={level}
-            index={index}
-            unlocked={isLevelUnlocked(level.id)}
-            stars={progress.levelsCompleted[level.id] ?? 0}
-            onPress={() => router.push({ pathname: "/game", params: { levelId: String(level.id) } })}
-          />
-        ))}
-      </View>
+        {/* Level grid */}
+        <View style={styles.levelGrid}>
+          {LEVELS.map((level, index) => (
+            <LevelCard
+              key={level.id}
+              level={level}
+              index={index}
+              unlocked={isLevelUnlocked(level.id)}
+              stars={progress.levelsCompleted[level.id] ?? 0}
+              onPress={() =>
+                router.push({ pathname: "/game", params: { levelId: String(level.id) } })
+              }
+            />
+          ))}
+        </View>
+
+        {/* Infinite Void section */}
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>ENDLESS</Text>
+          <Text style={styles.sectionSub}>Always available</Text>
+        </View>
+
+        <InfiniteCard index={LEVELS.length + 1} />
+      </ScrollView>
     </LinearGradient>
   );
 }
-
-const CARD_SIZE = (SW - 48) / 3;
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  star: {
+  bgStar: {
     position: "absolute",
     backgroundColor: "#FFFFFF",
     borderRadius: 99,
@@ -262,6 +336,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 24,
     marginBottom: 16,
+    marginTop: 8,
   },
   sectionTitle: {
     fontFamily: "Inter_700Bold",
@@ -280,6 +355,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     gap: 12,
     justifyContent: "center",
+    marginBottom: 12,
   },
   levelCard: {
     width: CARD_SIZE,
@@ -345,5 +421,49 @@ const styles = StyleSheet.create({
   starRow: {
     flexDirection: "row",
     gap: 2,
+  },
+  infiniteWrapper: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+  },
+  infiniteCard: {
+    borderRadius: 20,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(123,97,255,0.3)",
+  },
+  infiniteGradient: {
+    paddingVertical: 28,
+    paddingHorizontal: 24,
+    alignItems: "center",
+    gap: 8,
+  },
+  infiniteGlow: {
+    position: "absolute",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 1.5,
+    opacity: 0.3,
+  },
+  infiniteIconRow: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "rgba(123,97,255,0.15)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  infiniteTitle: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 18,
+    color: "#FFFFFF",
+    letterSpacing: 2,
+  },
+  infiniteSub: {
+    fontFamily: "Inter_400Regular",
+    fontSize: 13,
+    color: "rgba(255,255,255,0.45)",
+    letterSpacing: 0.5,
   },
 });

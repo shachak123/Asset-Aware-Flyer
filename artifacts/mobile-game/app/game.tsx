@@ -22,11 +22,14 @@ import {
   COIN_SIZE,
   GROUND_OFFSET,
   GROUND_Y,
+  INFINITE_LEVEL_CONFIG,
+  INFINITE_LEVEL_ID,
   LAUNCH_PAD_X,
   LEVELS,
   LevelConfig,
   LevelObject,
   WORLD_WIDTH,
+  generateInfiniteObjects,
 } from "@/constants/levels";
 import { APP_THEME } from "@/themes";
 
@@ -59,6 +62,7 @@ const BOOSTER_IMPULSE = 380;
 const TRAIL_LENGTH = 12;
 
 function buildInitialState(level: LevelConfig): GameState {
+  const rawObjects = level.infinite ? generateInfiniteObjects() : level.objects;
   return {
     phase: "intro",
     char: {
@@ -68,7 +72,7 @@ function buildInitialState(level: LevelConfig): GameState {
       vy: 0,
       angle: 0,
     },
-    objects: level.objects.map((o) => ({ ...o, collected: false })),
+    objects: rawObjects.map((o) => ({ ...o, collected: false })),
     cameraX: 0,
     power: 0,
     powerDir: 1,
@@ -97,8 +101,11 @@ export default function GameScreen() {
   const { addCurrency, completeLevel } = useGame();
   const insets = useSafeAreaInsets();
 
-  const levelIndex = (parseInt(levelId ?? "1") - 1);
-  const level = LEVELS[levelIndex] ?? LEVELS[0];
+  const parsedId = parseInt(levelId ?? "1");
+  const level: LevelConfig =
+    parsedId === INFINITE_LEVEL_ID
+      ? INFINITE_LEVEL_CONFIG
+      : LEVELS[parsedId - 1] ?? LEVELS[0];
   const theme = APP_THEME;
 
   const gameRef = useRef<GameState>(buildInitialState(level));
@@ -544,7 +551,17 @@ export default function GameScreen() {
                   >
                     <Ionicons name="home" size={20} color="#FFF" />
                   </Pressable>
-                  {levelIndex < LEVELS.length - 1 && (
+                  {level.infinite ? (
+                    <Pressable
+                      onPress={() => {
+                        cancelAnimationFrame(rafRef.current);
+                        router.replace({ pathname: "/game", params: { levelId: String(INFINITE_LEVEL_ID) } });
+                      }}
+                      style={styles.resultsBtn}
+                    >
+                      <Ionicons name="infinite" size={20} color="rgba(255,255,255,0.8)" />
+                    </Pressable>
+                  ) : parsedId < LEVELS.length && (
                     <Pressable
                       onPress={() => {
                         cancelAnimationFrame(rafRef.current);
