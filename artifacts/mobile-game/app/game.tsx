@@ -189,8 +189,8 @@ export default function GameScreen() {
       trailRef.current.unshift({ x: g.char.x, y: g.char.y });
       if (trailRef.current.length > TRAIL_LENGTH) trailRef.current.pop();
 
-      // Ground collision
-      if (g.char.y >= groundY - CHAR_SIZE) {
+      // Ground collision (use > not >= to avoid false trigger on first frame when dt=0)
+      if (g.char.y > groundY - CHAR_SIZE) {
         g.char.y = groundY - CHAR_SIZE;
         g.char.vx = 0;
         g.char.vy = 0;
