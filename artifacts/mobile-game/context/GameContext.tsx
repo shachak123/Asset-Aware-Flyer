@@ -12,6 +12,7 @@ interface GameProgress {
   levelsCompleted: Record<number, number>;
   highScores: Record<number, number>;
   unlockedThemes: string[];
+  purchasedItems: string[];
 }
 
 interface GameContextValue {
@@ -19,6 +20,8 @@ interface GameContextValue {
   addCurrency: (amount: number) => void;
   completeLevel: (levelId: number, score: number, stars: number) => void;
   isLevelUnlocked: (levelId: number) => boolean;
+  purchaseItem: (itemId: string, cost: number) => boolean;
+  hasItem: (itemId: string) => boolean;
   resetProgress: () => void;
 }
 
@@ -27,6 +30,7 @@ const defaultProgress: GameProgress = {
   levelsCompleted: {},
   highScores: {},
   unlockedThemes: ["space"],
+  purchasedItems: [],
 };
 
 const GameContext = createContext<GameContextValue | null>(null);
@@ -40,7 +44,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem(STORAGE_KEY).then((raw) => {
       if (raw) {
         try {
-          setProgress(JSON.parse(raw));
+          const parsed = JSON.parse(raw);
+          // Backfill purchasedItems for saves that predate the shop
+          setProgress({ ...defaultProgress, ...parsed });
         } catch {}
       }
     });
@@ -92,6 +98,31 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     [progress]
   );
 
+  const purchaseItem = useCallback(
+    (itemId: string, cost: number): boolean => {
+      if (progress.purchasedItems.includes(itemId)) return false;
+      if (progress.currency < cost) return false;
+      setProgress((prev) => {
+        if (prev.purchasedItems.includes(itemId)) return prev;
+        if (prev.currency < cost) return prev;
+        const next: GameProgress = {
+          ...prev,
+          currency: prev.currency - cost,
+          purchasedItems: [...prev.purchasedItems, itemId],
+        };
+        save(next);
+        return next;
+      });
+      return true;
+    },
+    [progress.purchasedItems, progress.currency, save]
+  );
+
+  const hasItem = useCallback(
+    (itemId: string) => progress.purchasedItems.includes(itemId),
+    [progress.purchasedItems]
+  );
+
   const resetProgress = useCallback(() => {
     setProgress(defaultProgress);
     AsyncStorage.removeItem(STORAGE_KEY);
@@ -99,7 +130,15 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <GameContext.Provider
-      value={{ progress, addCurrency, completeLevel, isLevelUnlocked, resetProgress }}
+      value={{
+        progress,
+        addCurrency,
+        completeLevel,
+        isLevelUnlocked,
+        purchaseItem,
+        hasItem,
+        resetProgress,
+      }}
     >
       {children}
     </GameContext.Provider>

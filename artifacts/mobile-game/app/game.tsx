@@ -98,7 +98,7 @@ function rectOverlap(
 
 export default function GameScreen() {
   const { levelId } = useLocalSearchParams<{ levelId: string }>();
-  const { addCurrency, completeLevel } = useGame();
+  const { addCurrency, completeLevel, hasItem } = useGame();
   const insets = useSafeAreaInsets();
 
   const parsedId = parseInt(levelId ?? "1");
@@ -127,6 +127,11 @@ export default function GameScreen() {
   const promptAnim = useRef<Animated.CompositeAnimation | null>(null);
   const zoomAnim = useRef(new Animated.Value(1)).current;
   const zoomRef = useRef(1.0);
+
+  // Afterburner
+  const [afterburnerReady, setAfterburnerReady] = useState(false);
+  const afterburnerBtnAnim = useRef(new Animated.Value(1)).current;
+  const afterburnerBtnLoopRef = useRef<Animated.CompositeAnimation | null>(null);
 
   // Character dynamics
   const thrustAnim = useRef(new Animated.Value(0)).current;
@@ -311,6 +316,19 @@ export default function GameScreen() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
       // Initialise display angle to launch direction so it doesn't sweep from 0°
       displayAngleRef.current = Math.atan2(g.char.vy, g.char.vx) * (180 / Math.PI) + 90;
+      // Arm afterburner if the player owns it
+      const hasAfterburner = hasItem("afterburner");
+      setAfterburnerReady(hasAfterburner);
+      if (hasAfterburner) {
+        afterburnerBtnLoopRef.current?.stop();
+        afterburnerBtnLoopRef.current = Animated.loop(
+          Animated.sequence([
+            Animated.timing(afterburnerBtnAnim, { toValue: 1.12, duration: 600, useNativeDriver: true }),
+            Animated.timing(afterburnerBtnAnim, { toValue: 1, duration: 600, useNativeDriver: true }),
+          ])
+        );
+        afterburnerBtnLoopRef.current.start();
+      }
       // Start looping engine throb
       thrustLoopRef.current?.stop();
       thrustAnim.setValue(0.6);
@@ -337,6 +355,9 @@ export default function GameScreen() {
     thrustAnim.setValue(0);
     boostFlash.setValue(1);
     displayAngleRef.current = 0;
+    afterburnerBtnLoopRef.current?.stop();
+    afterburnerBtnAnim.setValue(1);
+    setAfterburnerReady(false);
 
     gameRef.current = buildInitialState(level);
     gameRef.current.char.y = groundY - CHAR_SIZE;
@@ -361,6 +382,25 @@ export default function GameScreen() {
       }, 600);
     });
   }, [level, groundY, startAimingLoop]);
+
+  const handleAfterburner = useCallback(() => {
+    const g = gameRef.current;
+    if (g.phase !== "flying") return;
+    // Apply maximum-eject upward velocity
+    g.char.vy = -level.maxVY;
+    // Stop the pulsing button loop and hide button
+    afterburnerBtnLoopRef.current?.stop();
+    setAfterburnerReady(false);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    // Visual flash on the character
+    boostFlash.setValue(1.6);
+    Animated.spring(boostFlash, {
+      toValue: 1,
+      tension: 200,
+      friction: 5,
+      useNativeDriver: true,
+    }).start();
+  }, [level.maxVY]);
 
   const g = gameRef.current;
   const camX = g.cameraX;
@@ -668,6 +708,33 @@ export default function GameScreen() {
             </LinearGradient>
           </View>
         )}
+
+        {/* Afterburner button — shown during flight when player owns the upgrade */}
+        {afterburnerReady && phase === "flying" && (
+          <Animated.View
+            style={[
+              styles.afterburnerBtn,
+              {
+                bottom: botPad + 32,
+                transform: [{ scale: afterburnerBtnAnim }],
+                pointerEvents: "box-none",
+              },
+            ]}
+          >
+            <Pressable
+              onPress={handleAfterburner}
+              style={[
+                styles.afterburnerPressable,
+                { borderColor: theme.boosterColor, shadowColor: theme.boosterColor },
+              ]}
+            >
+              <Ionicons name="flame" size={28} color={theme.boosterColor} />
+              <Text style={[styles.afterburnerLabel, { color: theme.boosterColor }]}>
+                BOOST
+              </Text>
+            </Pressable>
+          </Animated.View>
+        )}
       </View>
     </TouchableWithoutFeedback>
   );
@@ -761,6 +828,33 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     alignItems: "center",
     justifyContent: "center",
+  },
+  afterburnerBtn: {
+    position: "absolute",
+    alignSelf: "center",
+    left: 0,
+    right: 0,
+    alignItems: "center",
+    zIndex: 20,
+  },
+  afterburnerPressable: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    borderWidth: 2,
+    gap: 2,
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  afterburnerLabel: {
+    fontFamily: "Inter_700Bold",
+    fontSize: 10,
+    letterSpacing: 1,
   },
   ground: {
     position: "absolute",
