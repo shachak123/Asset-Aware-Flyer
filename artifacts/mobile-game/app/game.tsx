@@ -125,8 +125,12 @@ export default function GameScreen() {
   const introOpacity = useRef(new Animated.Value(0)).current;
   const promptOpacity = useRef(new Animated.Value(0)).current;
   const promptAnim = useRef<Animated.CompositeAnimation | null>(null);
+  const zoomAnim = useRef(new Animated.Value(1)).current;
+  const zoomRef = useRef(1.0);
 
   useEffect(() => {
+    zoomAnim.setValue(1);
+    zoomRef.current = 1.0;
     gameRef.current = buildInitialState(level);
     gameRef.current.char.y = groundY - CHAR_SIZE;
     setFrame(0);
@@ -205,6 +209,12 @@ export default function GameScreen() {
         const stars = getStars(level, g.score);
         g.phase = "landed";
         setPhase("landed");
+        Animated.spring(zoomAnim, {
+          toValue: 1,
+          tension: 28,
+          friction: 7,
+          useNativeDriver: false,
+        }).start();
         completeLevel(level.id, g.score, stars);
         addCurrency(g.score);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -220,6 +230,15 @@ export default function GameScreen() {
 
       // Camera
       g.cameraX = Math.max(0, Math.min(g.char.x - SW * 0.3, WORLD_WIDTH - SW));
+
+      // Zoom — scale out as character gains height, scale in as it descends
+      const heightAboveGround = Math.max(0, groundY - CHAR_SIZE - g.char.y);
+      const targetZoom = 1.0 - Math.min(1, heightAboveGround / 440) * 0.40;
+      const zoomLerp = targetZoom < zoomRef.current
+        ? Math.min(1, 9 * dt)   // fast zoom-out while ascending
+        : Math.min(1, 4 * dt);  // gentler zoom-in while descending
+      zoomRef.current += (targetZoom - zoomRef.current) * zoomLerp;
+      zoomAnim.setValue(zoomRef.current);
 
       // Object collisions
       g.objects = g.objects.map((obj) => {
@@ -272,6 +291,8 @@ export default function GameScreen() {
     introScale.setValue(0.6);
     introOpacity.setValue(0);
     promptOpacity.setValue(0);
+    zoomAnim.setValue(1);
+    zoomRef.current = 1.0;
 
     gameRef.current = buildInitialState(level);
     gameRef.current.char.y = groundY - CHAR_SIZE;
@@ -354,8 +375,8 @@ export default function GameScreen() {
           </View>
         </View>
 
-        {/* Game world */}
-        <View style={styles.worldContainer}>
+        {/* Game world — scales around screen centre as character gains height */}
+        <Animated.View style={[styles.worldContainer, { transform: [{ scale: zoomAnim }] }]}>
           {/* Trail */}
           {trailRef.current.map((pt, i) => {
             const screenX = pt.x - camX + CHAR_SIZE / 2;
@@ -467,7 +488,7 @@ export default function GameScreen() {
               },
             ]}
           />
-        </View>
+        </Animated.View>
 
         {/* Power meter (aiming phase) */}
         {(phase === "aiming" || phase === "intro") && (
