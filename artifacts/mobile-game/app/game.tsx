@@ -128,6 +128,12 @@ export default function GameScreen() {
   const zoomAnim = useRef(new Animated.Value(1)).current;
   const zoomRef = useRef(1.0);
 
+  // Character dynamics
+  const thrustAnim = useRef(new Animated.Value(0)).current;
+  const thrustLoopRef = useRef<Animated.CompositeAnimation | null>(null);
+  const boostFlash = useRef(new Animated.Value(1)).current;
+  const displayAngleRef = useRef(0); // smoothed flight angle for rendering
+
   useEffect(() => {
     zoomAnim.setValue(1);
     zoomRef.current = 1.0;
@@ -194,7 +200,14 @@ export default function GameScreen() {
       g.char.vy += level.gravity * dt;
       g.char.x += g.char.vx * dt;
       g.char.y += g.char.vy * dt;
-      g.char.angle = Math.atan2(g.char.vy, g.char.vx) * (180 / Math.PI);
+      // Rocket icon points UP by default → add 90° so it faces the velocity vector
+      const rawAngle = Math.atan2(g.char.vy, g.char.vx) * (180 / Math.PI) + 90;
+      g.char.angle = rawAngle;
+      // Lerp displayAngle with wrap-around so it never swings the long way round
+      let angleDelta = rawAngle - displayAngleRef.current;
+      if (angleDelta > 180) angleDelta -= 360;
+      if (angleDelta < -180) angleDelta += 360;
+      displayAngleRef.current += angleDelta * Math.min(1, 14 * dt);
 
       // Trail
       trailRef.current.unshift({ x: g.char.x, y: g.char.y });
@@ -209,6 +222,13 @@ export default function GameScreen() {
         const stars = getStars(level, g.score);
         g.phase = "landed";
         setPhase("landed");
+        // Stop thrust throb and fade out engine flame
+        thrustLoopRef.current?.stop();
+        Animated.timing(thrustAnim, {
+          toValue: 0,
+          duration: 300,
+          useNativeDriver: true,
+        }).start();
         Animated.spring(zoomAnim, {
           toValue: 1,
           tension: 28,
@@ -256,6 +276,14 @@ export default function GameScreen() {
           } else {
             g.char.vy = Math.min(g.char.vy, -BOOSTER_IMPULSE);
             Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+            // Pop the character on booster hit
+            boostFlash.setValue(1.45);
+            Animated.spring(boostFlash, {
+              toValue: 1,
+              tension: 220,
+              friction: 6,
+              useNativeDriver: true,
+            }).start();
           }
           return { ...obj, collected: true };
         }
@@ -281,6 +309,18 @@ export default function GameScreen() {
       g.phase = "flying";
       setPhase("flying");
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+      // Initialise display angle to launch direction so it doesn't sweep from 0°
+      displayAngleRef.current = Math.atan2(g.char.vy, g.char.vx) * (180 / Math.PI) + 90;
+      // Start looping engine throb
+      thrustLoopRef.current?.stop();
+      thrustAnim.setValue(0.6);
+      thrustLoopRef.current = Animated.loop(
+        Animated.sequence([
+          Animated.timing(thrustAnim, { toValue: 1, duration: 130, useNativeDriver: true }),
+          Animated.timing(thrustAnim, { toValue: 0.55, duration: 210, useNativeDriver: true }),
+        ])
+      );
+      thrustLoopRef.current.start();
       startFlyingLoop();
     }
   }, [level, startFlyingLoop]);
@@ -293,6 +333,10 @@ export default function GameScreen() {
     promptOpacity.setValue(0);
     zoomAnim.setValue(1);
     zoomRef.current = 1.0;
+    thrustLoopRef.current?.stop();
+    thrustAnim.setValue(0);
+    boostFlash.setValue(1);
+    displayAngleRef.current = 0;
 
     gameRef.current = buildInitialState(level);
     gameRef.current.char.y = groundY - CHAR_SIZE;
@@ -445,21 +489,47 @@ export default function GameScreen() {
                 opacity: introOpacity,
                 transform: [
                   { scale: introScale },
-                  { rotate: phase === "flying" ? `${g.char.angle}deg` : "0deg" },
+                  { rotate: phase === "flying" || phase === "landed"
+                      ? `${displayAngleRef.current}deg`
+                      : "0deg" },
                 ],
               },
             ]}
           >
-            <Ionicons
-              name={theme.characterIcon as any}
-              size={22}
-              color={theme.characterColor}
-            />
-            {/* Glow */}
-            <View
+            {/* Engine flame — positioned at tail (bottom of container = rocket exhaust) */}
+            <Animated.View
+              style={[
+                styles.engineFlame,
+                {
+                  opacity: thrustAnim,
+                  transform: [{ scaleY: thrustAnim }],
+                },
+              ]}
+            >
+              <Ionicons
+                name={theme.boosterIcon as any}
+                size={13}
+                color={theme.boosterColor}
+              />
+            </Animated.View>
+
+            {/* Icon with boost-hit pop scale */}
+            <Animated.View style={{ transform: [{ scale: boostFlash }] }}>
+              <Ionicons
+                name={theme.characterIcon as any}
+                size={22}
+                color={theme.characterColor}
+              />
+            </Animated.View>
+
+            {/* Pulsing glow — opacity rides the thrust throb */}
+            <Animated.View
               style={[
                 styles.characterGlow,
-                { backgroundColor: theme.characterGlow },
+                {
+                  backgroundColor: theme.characterGlow,
+                  opacity: thrustAnim,
+                },
               ]}
             />
           </Animated.View>
@@ -684,6 +754,13 @@ const styles = StyleSheet.create({
     height: CHAR_SIZE * 1.8,
     borderRadius: CHAR_SIZE,
     opacity: 0.15,
+  },
+  engineFlame: {
+    position: "absolute",
+    bottom: -2,
+    alignSelf: "center",
+    alignItems: "center",
+    justifyContent: "center",
   },
   ground: {
     position: "absolute",
